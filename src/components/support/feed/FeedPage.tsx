@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { errorText, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess } from "@/lib/support/access";
 import { alertLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
+import { adminAlertText } from "@/lib/audit";
 import { ago, clock, since, until, waitTone, DAY, HOUR, MINUTE, clockInline } from "@/lib/support/format";
 import type { Feed, FeedItem, FeedReason, LinkApproval, Page as ListPage, TicketSummary } from "@/lib/support/types";
 import { Page, PageHeader } from "@/components/page";
@@ -662,7 +663,8 @@ function AlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
     const access = useSupportAccess();
     const kind = item.alert.kind;
     const data = item.alert.data ?? {};
-    const summary = alertSummary(data) ?? (kind === "agent_cap_paused" ? capSummary(item) : null);
+    const summary =
+        alertSummary(data) ?? (kind === "agent_cap_paused" ? capSummary(item) : kind === "admin_alert" ? adminAlertText(data) : null);
     const line = alertLine(item);
     const ticketId = text(data.ticket_id);
     const ticketNumber = text(data.number) ?? text(data.ticket_number);
