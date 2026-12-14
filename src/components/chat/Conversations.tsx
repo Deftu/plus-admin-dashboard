@@ -416,7 +416,8 @@ function Conversation({
                         {group.special && " · Special Chat"}
                     </p>
                 </div>
-                {!target && group.kind !== "dm" && (
+                {/* Only the target can claim a Special Chat; special groups aren't editable, so that's all it gets. */}
+                {(!target || group.special) && group.kind !== "dm" && (
                     <GroupActions player={player} group={group} base={base} name={name} viewer={viewer} />
                 )}
             </header>
@@ -765,7 +766,7 @@ function GroupActions({
                 }
                 description={
                     confirm === "claim"
-                        ? "This Special Chat becomes a normal group chat owned by this account. The player keeps this as their only chat with staff."
+                        ? "This Special Chat becomes a normal group chat owned by the Special Chat account. The player keeps this as their only chat with staff."
                         : undefined
                 }
                 action={confirm === "leave" ? "Leave" : confirm === "claim" ? "Convert" : "Remove"}
