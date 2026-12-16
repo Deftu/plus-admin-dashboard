@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
     AlertTriangle,
     BotMessageSquare,
@@ -21,6 +21,7 @@ import { useSupportAccess } from "@/lib/support/access";
 import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { REQUEST_LABELS } from "@/lib/support/copy";
 import { clock } from "@/lib/support/format";
+import type { MentionNames } from "@/lib/support/discord-text";
 import type { Channel, LinkApproval, StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
@@ -38,6 +39,7 @@ import {
     requestForMessage,
     waited,
 } from "@/components/support/ticket/timeline/lib";
+import { MediaPreviews, RichText, onlyMedia } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
@@ -268,12 +270,19 @@ function useOriginal(message: StaffMessage, extras: MessageExtras, ours = false)
 
 type BubbleTone = "contact" | "team" | "agent" | "auto";
 
+function useMentionNames(ticket: TicketDetail): MentionNames {
+    const id = ticket.contact?.discord_user_id ?? null;
+    const name = contactName(ticket);
+    return useMemo(() => ({ users: id ? new Map([[id, name]]) : new Map<string, string>() }), [id, name]);
+}
+
 function Bubble({
     message,
     tone,
     struck = false,
     flagging = false,
     markdown = false,
+    names,
     children,
 }: {
     message: StaffMessage;
@@ -281,6 +290,7 @@ function Bubble({
     struck?: boolean;
     flagging?: boolean;
     markdown?: boolean;
+    names?: MentionNames;
     children?: ReactNode;
 }) {
     if (!message.content && !children) return null;
@@ -300,7 +310,11 @@ function Bubble({
                 (message.flagged || flagging) && "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_55%,transparent)]",
             )}
         >
-            {markdown ? <Markdown source={message.content} className="gap-2 text-sm whitespace-normal" /> : message.content}
+            {markdown ? (
+                <Markdown source={message.content} className="gap-2 text-sm whitespace-normal" />
+            ) : (
+                <RichText content={message.content} names={names} onDark={tone === "team"} />
+            )}
             {children}
         </div>
     );
@@ -326,6 +340,7 @@ function ContactMessage({
 }) {
     const { ticket } = useTicket();
     const name = contactName(ticket);
+    const names = useMentionNames(ticket);
     const request = requestForMessage(ticket, message);
     const spark = request?.kind === "spark_profile" && request.spark_url;
     const channel = !spark && (!previous || previous.channel !== message.channel) ? CHANNEL_META[message.channel] : null;
@@ -370,7 +385,16 @@ function ContactMessage({
                     href={request.spark_url!}
                 />
             ) : (
-                <Bubble message={message} tone="contact" />
+                !(onlyMedia(message.content) && !message.deleted_at) && <Bubble message={message} tone="contact" names={names} />
+            )}
+            {!spark && !message.deleted_at && (
+                <MediaPreviews
+                    content={message.content}
+                    files={message.attachment_ids
+                        .map((id) => ticket.attachments.find((item) => item.id === id))
+                        .filter((item) => item !== undefined)}
+                    onOpenFile={onOpenFile}
+                />
             )}
             {original}
             <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
@@ -395,6 +419,7 @@ function TeamMessage({
     welcome?: boolean;
 }) {
     const { ticket } = useTicket();
+    const names = useMentionNames(ticket);
     const [editing, setEditing] = useState(false);
     const [flagging, setFlagging] = useState(false);
     const { marker, original } = useOriginal(message, extras, true);
@@ -452,6 +477,7 @@ function TeamMessage({
                     struck={held}
                     flagging={flagging}
                     markdown={welcome}
+                    names={names}
                 />
             )}
             {original}
