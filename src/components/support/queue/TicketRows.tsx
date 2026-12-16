@@ -18,6 +18,7 @@ import {
     Frown,
     Gauge,
     Hand,
+    Hourglass,
     Info,
     Link2,
     LoaderCircle,
@@ -229,6 +230,9 @@ function reasonLine(ticket: QueueTicket, context: RowContext): ReactNode {
     if (context.tab === "live" && ticket.last_agent_action) return <Reason icon={Bot}>{ticket.last_agent_action}</Reason>;
     if (ticket.handoff_reason) return <Reason icon={REASON_ICONS[ticket.handoff_reason] ?? User}>{reasonText(ticket)}</Reason>;
     if (ticket.escalated_at && context.tab === "escalated") return <Reason icon={CircleHelp}>{escalationText(ticket, context)}</Reason>;
+    if (!ticket.category && ticket.ownership === "up_for_grabs" && ticket.status === "open") {
+        return <Reason icon={CircleHelp}>Waiting for the player to pick a category</Reason>;
+    }
     if (ticket.escalated_at && (context.tab === "all" || context.tab === "open")) {
         return <Reason icon={CircleHelp}>Escalated {spanAgo(ticket.escalated_at, context.now)}</Reason>;
     }
@@ -369,6 +373,13 @@ function SubjectCell({ ticket, context, line = true }: { ticket: QueueTicket; co
 
 function agentMarker(ticket: QueueTicket, context: RowContext): ReactNode {
     const { now } = context;
+    if (ticket.status === "pending") {
+        return (
+            <Tag tone="gray" icon={<Hourglass />}>
+                Waiting for player
+            </Tag>
+        );
+    }
     if (ticket.status !== "open") return null;
     if (isPaused(ticket, now)) {
         const left = spanUntil(ticket.agent_paused_until, now);
@@ -390,7 +401,7 @@ function agentMarker(ticket: QueueTicket, context: RowContext): ReactNode {
     if (isAgentWorking(ticket)) {
         return (
             <Tag tone="violet" icon={<LoaderCircle />}>
-                Agent working
+                Writing a reply
             </Tag>
         );
     }
@@ -649,6 +660,7 @@ function TakeOverButton({ ticket }: { ticket: TicketSummary }) {
         <Button
             variant="outline"
             size="xs"
+            title="The ticket becomes yours and Frost stops answering"
             disabled={takeover.isPending}
             onClick={(event) => {
                 stop(event);

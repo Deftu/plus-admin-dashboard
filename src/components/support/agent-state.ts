@@ -111,7 +111,7 @@ export function agentState(
     const closed = ticket.status === "resolved" || ticket.status === "closed";
 
     if (ticket.ownership === "agent") {
-        if (ticket.agent_typing) return { kind: "working", label: "Working on a reply", detail: `${persona} is writing a reply now.`, tone: "violet" };
+        if (ticket.agent_typing) return { kind: "working", label: "Writing a reply", detail: `${persona} is writing a reply now.`, tone: "violet" };
         if (future(ticket.agent_paused_until, now)) {
             return {
                 kind: "paused",

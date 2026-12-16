@@ -21,7 +21,7 @@ import { StaffAvatar as RosterAvatar } from "@/components/support/queue/TicketRo
 import { AgentAvatar, StaffAvatar, TkBadge } from "@/components/support/ticket/ui";
 import { awayLabel, claimsLabel, rosterOf } from "@/components/support/ticket/staff";
 import { useTicket } from "@/components/support/ticket/context";
-import { handoffReason } from "@/components/support/agent-state";
+import { agentState, handoffReason } from "@/components/support/agent-state";
 import { draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
 import { Block, notBuiltError, putTicket, useAction, useCanWrite, useNow } from "@/components/support/ticket/sidebar/common";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
@@ -92,6 +92,8 @@ export function OwnerSection() {
     const draftWaiting = !!ticket.draft_ready || ticket.messages.some((message) => message.draft_state === "pending" && !message.deleted_at);
     const draftHeld = draftHeldForLinks(ticket);
     const askedHandover = (ticket.handover_requests ?? []).some((request) => isMe(access, request.requester_id, request.requester_name));
+
+    const status = agentState(ticket, { persona, now, draftHeld });
 
     const agentReplies = ticket.messages.filter((message) => message.author_kind === "agent" && !message.internal && !message.deleted_at).length;
 
@@ -170,10 +172,10 @@ export function OwnerSection() {
 
             {agent && (
                 <TkBadge
-                    tone={pausedUntil || draftHeld ? "amber" : draftWaiting ? "blue" : "violet"}
-                    icon={pausedUntil ? <Pause /> : draftWaiting ? undefined : <LoaderCircle />}
+                    tone={pausedUntil || draftHeld ? "amber" : draftWaiting ? "blue" : status.kind === "waiting_player" ? "gray" : "violet"}
+                    icon={pausedUntil ? <Pause /> : draftWaiting ? undefined : status.kind === "working" ? <LoaderCircle /> : <Bot />}
                 >
-                    {pausedUntil ? "Paused" : draftHeld ? "Waiting for link approval" : draftWaiting ? "Draft ready" : "Agent working"}
+                    {pausedUntil ? "Paused" : draftHeld ? "Waiting for link approval" : draftWaiting ? "Draft ready" : status.label}
                 </TkBadge>
             )}
 
