@@ -8,7 +8,7 @@ import { PAGES, hasAny } from "@/lib/permissions";
 import { useMyStatus, useSupportAccess } from "@/lib/support/access";
 import { useCurrentTopBarItems } from "@/lib/support/crumbs";
 import { SupportEventsProvider } from "@/lib/support/events";
-import { SHORTCUT_GROUPS, useShortcut } from "@/lib/support/shortcuts";
+import { MOD_KEY, SHORTCUT_GROUPS, useShortcut } from "@/lib/support/shortcuts";
 import { StreamIndicator, StatusMenu } from "@/components/support/TopBarStatus";
 import { EmptyState, InsetDialog } from "@/components/support/shared";
 import { AwayBanner } from "@/components/support/me/AwayCard";
@@ -127,7 +127,7 @@ function ShortcutList() {
             onOpenChange={setOpen}
             width={640}
             title="Keyboard shortcuts"
-            description="Single keys work when you're not typing."
+            description={`Single keys work when you're not typing. ${MOD_KEY} shortcuts work in the reply box too.`}
         >
             <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
                 {SHORTCUT_GROUPS.map((column, index) => (
@@ -148,6 +148,16 @@ function ShortcutList() {
                                                         <Kbd className="rounded-[4px]">{key}</Kbd>
                                                     </Fragment>
                                                 ))}
+                                                {row.alt && (
+                                                    <>
+                                                        <span className="px-0.5 text-xs text-muted-foreground">or</span>
+                                                        {row.alt.map((key) => (
+                                                            <Kbd key={key} className="rounded-[4px]">
+                                                                {key}
+                                                            </Kbd>
+                                                        ))}
+                                                    </>
+                                                )}
                                             </dd>
                                         </div>
                                     ))}

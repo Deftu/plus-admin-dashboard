@@ -8,7 +8,7 @@ import { isMe } from "@/lib/support/access";
 import { isSupportError, supportRequest, ticketPath, useInvalidateSupport } from "@/lib/support/api";
 import { describeError } from "@/lib/support/copy";
 import { useStreamEvent } from "@/lib/support/events";
-import { useShortcut } from "@/lib/support/shortcuts";
+import { SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
 import type { Macro, PostMessage, StaffMember, Suggestion } from "@/lib/support/types";
 import { Chip, ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
@@ -467,6 +467,9 @@ export function Composer() {
     useShortcut("r", () => switchMode("reply"), { enabled: canReply && !removed });
     useShortcut("n", () => switchMode("note"), { enabled: canNote && !removed });
     useShortcut("w", () => switchMode("whisper"), { enabled: canWhisper && !removed });
+    useShortcut("r", () => switchMode("reply"), { enabled: canReply && !removed, modifier: true });
+    useShortcut("n", () => switchMode("note"), { enabled: canNote && !removed, modifier: true });
+    useShortcut("w", () => switchMode("whisper"), { enabled: canWhisper && !removed, modifier: true });
     useShortcut(
         "e",
         () => {
@@ -587,13 +590,15 @@ export function Composer() {
                         size="xs"
                         variant={item === mode ? "secondary" : "ghost"}
                         aria-pressed={item === mode}
+                        aria-keyshortcuts={`${modShortcut(MODE_KEYS[item])} ${MODE_KEYS[item].toUpperCase()}`}
+                        title={`${modeLabel[item].label} (${modHint(MODE_KEYS[item])})`}
                         disabled={removed}
                         onClick={() => switchMode(item)}
                     >
                         {!phone && modeLabel[item].icon}
                         {modeLabel[item].label}
                         <span className="ml-0.5 hidden text-[11px] font-medium opacity-70 sm:inline" aria-hidden>
-                            {MODE_KEYS[item]}
+                            {modHint(MODE_KEYS[item])}
                         </span>
                     </Button>
                 ))}
@@ -707,7 +712,10 @@ export function Composer() {
                                 return;
                             }
                         }
-                        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                        if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && event.shiftKey) {
+                            event.preventDefault();
+                            if (mode === "reply" && canSendResolve) sendAndResolve();
+                        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                             event.preventDefault();
                             submit();
                         } else if (event.key === "Escape") {
@@ -811,11 +819,14 @@ export function Composer() {
                         </Button>
                     )}
                     {canSendResolve && !phone && (
-                        <Button size="sm" variant="outline" disabled={over || locked} onClick={sendAndResolve}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={over || locked}
+                            onClick={sendAndResolve}
+                            title={`Send and resolve (${SEND_KEY}+Shift+Enter)`}
+                        >
                             Send and resolve
-                            <span className="ml-0.5 hidden text-[11px] font-medium opacity-70 sm:inline" aria-hidden>
-                                e
-                            </span>
                         </Button>
                     )}
                     <Button
@@ -823,7 +834,7 @@ export function Composer() {
                         variant={mode === "whisper" ? "secondary" : "default"}
                         disabled={sendDisabled}
                         onClick={submit}
-                        title={`${sendLabel} (Ctrl+Enter)`}
+                        title={`${sendLabel} (${SEND_KEY}+Enter)`}
                         aria-label={sendLabel}
                     >
                         {busy === "send" ? <Spinner className="size-3.5" /> : sendIcon}
