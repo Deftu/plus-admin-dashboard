@@ -48,28 +48,28 @@ export function OwnershipPrompt({
     const options: Option[] =
         kind === "agent"
             ? [
-                  {
-                      value: "takeover",
-                      icon: <UserCheck />,
-                      title: thenResolve ? "Take over" : "Take over and send",
-                      description: phone
-                          ? `Doesn't count toward your claims until ${player} writes again.`
-                          : `The ticket becomes yours. It doesn't count toward your claims until ${player} writes again.`,
-                      action: thenResolve || phone ? "Take over" : "Take over and send",
-                  },
                   ...(canWhisper && !thenResolve
                       ? [
                             {
                                 value: "whisper" as const,
                                 icon: <BotMessageSquare />,
-                                title: "Send as a whisper",
+                                title: `Whisper it to ${agent} instead`,
                                 description: phone
                                     ? `${agent} writes the reply and keeps the ticket.`
-                                    : `${agent} gets your text and writes the reply. ${agent} keeps the ticket.`,
+                                    : `Only staff and ${agent} see it. ${agent} writes the reply and keeps the ticket.`,
                                 action: phone ? "Whisper" : "Send as whisper",
                             },
                         ]
                       : []),
+                  {
+                      value: "takeover",
+                      icon: <UserCheck />,
+                      title: thenResolve ? `Take over from ${agent}` : `Take over from ${agent} and send`,
+                      description: phone
+                          ? `${agent} stops answering. The ticket is yours.`
+                          : `The ticket becomes yours and ${agent} stops answering ${player}. It doesn't count toward your claims until ${player} writes again.`,
+                      action: thenResolve || phone ? "Take over" : "Take over and send",
+                  },
               ]
             : [
                   ...(!thenResolve
@@ -115,15 +115,15 @@ export function OwnershipPrompt({
 
     const title =
         kind === "agent"
-            ? "Take over, or whisper to the agent?"
+            ? `Take this ticket from ${agent}?`
             : owner
               ? `${owner} owns this ticket`
               : "Someone else owns this ticket";
     const description =
         kind === "agent"
             ? phone
-                ? `${agent} owns this ticket.`
-                : `${agent} owns this ticket. A reply to the player takes it over.`
+                ? `${agent} is handling this ticket. A reply to ${player} makes it yours.`
+                : `${agent} is handling this ticket. If you reply to ${player}, it becomes yours and ${agent} stops answering.`
             : "Pick how your reply goes out.";
 
     const footer = (

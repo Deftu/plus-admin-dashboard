@@ -132,7 +132,8 @@ export function Composer() {
         registerFocus(() => boxRef.current?.focus());
     }, [registerFocus]);
 
-    const defaultWhisper = agentWorking && canWhisper;
+    const agentHandling = ticket.ownership === "agent" || !!ticket.agent_typing || (!!ticket.info_gathering && !mine);
+    const defaultWhisper = agentHandling && canWhisper;
     const wasDefaultWhisper = useRef(false);
     useEffect(() => {
         const empty = !textRef.current.trim();
