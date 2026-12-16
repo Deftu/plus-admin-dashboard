@@ -41,7 +41,7 @@ export function Suggestions({
                             >
                                 Use
                             </Button>
-                            <Button size="xs" disabled={disabled || sending !== null} onClick={() => onSend(suggestion)}>
+                            <Button size="xs" variant="outline" disabled={disabled || sending !== null} onClick={() => onSend(suggestion)}>
                                 {sending === suggestion.rule_id ? <Spinner className="size-3" /> : <Send />}
                                 Send
                             </Button>

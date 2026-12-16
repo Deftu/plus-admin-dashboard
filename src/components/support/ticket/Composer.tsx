@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { BotMessageSquare, Lock, Merge, Paperclip, Pause, Plus, Reply, Send, X, Zap } from "lucide-react";
+import { BotMessageSquare, ChevronDown, CircleCheck, Eye, EyeOff, Lock, Merge, Paperclip, Pause, Plus, Reply, Send, X, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSession } from "@/lib/session";
@@ -8,10 +8,17 @@ import { isMe } from "@/lib/support/access";
 import { isSupportError, supportRequest, ticketPath, useInvalidateSupport } from "@/lib/support/api";
 import { describeError } from "@/lib/support/copy";
 import { useStreamEvent } from "@/lib/support/events";
-import { SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
+import { IS_MAC, SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
 import type { Macro, PostMessage, StaffMember, Suggestion } from "@/lib/support/types";
 import { Chip, ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuShortcut,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useTicket, type ComposerMode } from "./context";
 import {
@@ -53,6 +60,18 @@ interface PendingPrompt {
 type Flags = Pick<PostMessage, "internal" | "to_agent" | "as_helper">;
 
 const MODE_KEYS: Record<ComposerMode, string> = { reply: "r", note: "n", whisper: "w" };
+
+const MODE_ACTIVE: Record<ComposerMode, string> = {
+    reply: "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
+    note: "bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-400",
+    whisper: "bg-violet-500/16 text-violet-600 hover:bg-violet-500/22 hover:text-violet-600 dark:text-violet-400 dark:hover:text-violet-400",
+};
+
+const SEND_TONE: Record<ComposerMode, string> = {
+    reply: "",
+    note: "bg-amber-500 text-amber-950 hover:bg-amber-500/85",
+    whisper: "bg-violet-600 text-white hover:bg-violet-600/85",
+};
 
 export function Composer() {
     const { ticket, access, mine, takenFromMe: takeover, removed, refresh, composer, resolve, stream } = useTicket();
@@ -543,9 +562,20 @@ export function Composer() {
         whisper: { icon: <BotMessageSquare />, label: "Whisper" },
     };
 
+    const audience =
+        mode === "note"
+            ? { icon: <EyeOff />, text: "Only staff see this", warn: false }
+            : mode === "whisper"
+              ? { icon: <EyeOff />, text: `Only staff and ${agent} see this`, warn: false }
+              : helperOnly
+                ? { icon: <Eye />, text: `${player} sees this as a helper reply`, warn: false }
+                : ticket.ownership === "agent"
+                  ? { icon: <Eye />, text: `${player} sees this. Sending takes the ticket from ${agent}.`, warn: true }
+                  : { icon: <Eye />, text: discordOnly ? `${player} sees this in their Discord DMs` : `${player} sees this`, warn: false };
+
     const placeholder =
         mode === "note"
-            ? "Write a note for the team. Type / for macros."
+            ? "Note for the team. The player won't see it. Type / for macros."
             : mode === "whisper"
               ? draftWaiting && !agentPaused
                   ? `Whisper to ${agent}. It starts a new turn that replaces this draft.`
@@ -553,13 +583,14 @@ export function Composer() {
                   ? `Whisper to ${agent}. It starts a turn right away.`
                   : `Whisper to ${agent}. It reads this before its next reply.`
               : draftWaiting
-                ? "Write your own reply instead…"
+                ? `Write your own reply to ${player} instead…`
                 : discordOnly
-                  ? `Reply goes to ${player}'s Discord DMs.`
-                  : "Write a reply. Type / for macros.";
+                  ? `Reply to ${player}. It goes to their Discord DMs.`
+                  : `Reply to ${player}. Type / for macros.`;
 
     const sendLabel =
-        mode === "note" ? "Add note" : mode === "whisper" ? "Whisper" : helperOnly ? "Send as helper" : "Send";
+        mode === "note" ? "Add note" : mode === "whisper" ? (phone ? "Whisper" : `Whisper to ${agent}`) : helperOnly ? "Send as helper" : "Send";
+    const moreSends = mode === "reply" && (canSendResolve || showTriage);
     const sendIcon = mode === "note" ? <Lock /> : mode === "whisper" ? <BotMessageSquare /> : <Send />;
     const phonePause = phone && mode === "whisper" && agentWorking && ticket.can_manage && access.manage;
 
@@ -583,26 +614,38 @@ export function Composer() {
                 disabled={locked}
                 hint={suggestionHint}
             />
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Message type">
-                {modes.map((item) => (
-                    <Button
-                        key={item}
-                        type="button"
-                        size="xs"
-                        variant={item === mode ? "secondary" : "ghost"}
-                        aria-pressed={item === mode}
-                        aria-keyshortcuts={`${modShortcut(MODE_KEYS[item])} ${MODE_KEYS[item].toUpperCase()}`}
-                        title={`${modeLabel[item].label} (${modHint(MODE_KEYS[item])})`}
-                        disabled={removed}
-                        onClick={() => switchMode(item)}
-                    >
-                        {!phone && modeLabel[item].icon}
-                        {modeLabel[item].label}
-                        <span className="ml-0.5 hidden text-[11px] font-medium opacity-70 sm:inline" aria-hidden>
-                            {modHint(MODE_KEYS[item])}
-                        </span>
-                    </Button>
-                ))}
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Message type">
+                    {modes.map((item) => (
+                        <Button
+                            key={item}
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            className={cn(item === mode && MODE_ACTIVE[item])}
+                            aria-pressed={item === mode}
+                            aria-keyshortcuts={`${modShortcut(MODE_KEYS[item])} ${MODE_KEYS[item].toUpperCase()}`}
+                            title={`${modeLabel[item].label} (${modHint(MODE_KEYS[item])})`}
+                            disabled={removed}
+                            onClick={() => switchMode(item)}
+                        >
+                            {!phone && modeLabel[item].icon}
+                            {modeLabel[item].label}
+                            <span className="ml-0.5 hidden text-[11px] font-medium opacity-70 sm:inline" aria-hidden>
+                                {modHint(MODE_KEYS[item])}
+                            </span>
+                        </Button>
+                    ))}
+                </div>
+                <span
+                    className={cn(
+                        "ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0",
+                        audience.warn && "text-amber-700 dark:text-amber-400",
+                    )}
+                >
+                    {audience.icon}
+                    <span className="min-w-0 truncate">{audience.text}</span>
+                </span>
             </div>
             {mode === "reply" && closed && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -796,51 +839,54 @@ export function Composer() {
                     ) : (
                         <span className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-xs text-muted-foreground">{hint}</span>
                     ))}
-                <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-                    {showTriage && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={!content || over || locked}
-                            onClick={() => sendPublic(fromBox(true), "triage")}
-                        >
-                            {busy === "triage" && <Spinner className="size-3" />}
-                            Reply without claiming
-                        </Button>
-                    )}
-                    {canSendResolve && phone && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={over || locked}
-                            onClick={() => (content ? sendAndResolve() : resolve.open("resolve"))}
-                            title={content ? "Send and resolve" : "Resolve"}
-                        >
-                            Resolve
-                        </Button>
-                    )}
-                    {canSendResolve && !phone && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={over || locked}
-                            onClick={sendAndResolve}
-                            title={`Send and resolve (${SEND_KEY}+Shift+Enter)`}
-                        >
-                            Send and resolve
-                        </Button>
-                    )}
+                <span className="ml-auto flex items-center">
                     <Button
                         size={phone && mode === "reply" ? "icon-sm" : "sm"}
-                        variant={mode === "whisper" ? "secondary" : "default"}
+                        className={cn(SEND_TONE[mode], moreSends && "rounded-r-none")}
                         disabled={sendDisabled}
                         onClick={submit}
                         title={`${sendLabel} (${SEND_KEY}+Enter)`}
                         aria-label={sendLabel}
+                        aria-keyshortcuts={IS_MAC ? "Meta+Enter" : "Control+Enter"}
                     >
-                        {busy === "send" ? <Spinner className="size-3.5" /> : sendIcon}
+                        {busy === "send" || busy === "triage" ? <Spinner className="size-3.5" /> : sendIcon}
                         {!(phone && mode === "reply") && sendLabel}
                     </Button>
+                    {moreSends && (
+                        <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    size="icon-sm"
+                                    className={cn("w-6 rounded-l-none border-l border-l-primary-foreground/25", SEND_TONE[mode])}
+                                    disabled={locked}
+                                    aria-label="More ways to send"
+                                >
+                                    <ChevronDown />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-64">
+                                {canSendResolve && (
+                                    <DropdownMenuItem
+                                        disabled={over || locked}
+                                        onSelect={() => (content ? sendAndResolve() : resolve.open("resolve"))}
+                                    >
+                                        <CircleCheck className="text-muted-foreground" />
+                                        {content ? "Send and resolve" : "Resolve without a reply"}
+                                        {!phone && <DropdownMenuShortcut>{content ? `${SEND_KEY}+Shift+Enter` : "e"}</DropdownMenuShortcut>}
+                                    </DropdownMenuItem>
+                                )}
+                                {showTriage && (
+                                    <DropdownMenuItem disabled={!content || over || locked} onSelect={() => sendPublic(fromBox(true), "triage")}>
+                                        <Reply className="text-muted-foreground" />
+                                        <span className="flex flex-col">
+                                            Reply without claiming
+                                            <span className="text-xs text-muted-foreground">It stays up for grabs</span>
+                                        </span>
+                                    </DropdownMenuItem>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </span>
             </div>
             <OwnershipPrompt
