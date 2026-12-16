@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { errorText, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess } from "@/lib/support/access";
 import { alertLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
+import { ticketTitle } from "@/lib/support/discord-text";
 import { ago, clock, since, until, waitTone, DAY, HOUR, MINUTE, clockInline } from "@/lib/support/format";
 import type { Feed, FeedItem, FeedReason, LinkApproval, Page as ListPage, TicketSummary } from "@/lib/support/types";
 import { Page, PageHeader } from "@/components/page";
@@ -395,7 +396,7 @@ function TicketFeedItem({
                             Frost wants to send a link: {approval.url.replace(/^https?:\/\//, "") || hostOf(approval)}
                         </span>
                     ) : (
-                        excerpt(ticket.subject)
+                        excerpt(ticketTitle(ticket).text)
                     )
                 }
                 line={line}

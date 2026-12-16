@@ -9,6 +9,7 @@ import { usePlayerOrders, usePlayerResource, type PlayerSummary } from "@/lib/pl
 import type { Subscription } from "@/lib/store-api";
 import { query, supportRequest, useSupportQuery } from "@/lib/support/api";
 import { STATUS_LABELS } from "@/lib/support/copy";
+import { ticketTitle } from "@/lib/support/discord-text";
 import { day } from "@/lib/support/format";
 import type { ClientInfo, Page, StaffContact, TicketSummary } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
@@ -392,7 +393,7 @@ function RecentTickets() {
                                 className="block truncate hover:underline"
                                 title={item.subject}
                             >
-                                #{item.number} {item.subject} · {STATUS_LABELS[item.status]}
+                                {ticketTitle(item).fallback ? `#${item.number}` : `#${item.number} ${ticketTitle(item).text}`} · {STATUS_LABELS[item.status]}
                             </Link>
                         </li>
                     ))}

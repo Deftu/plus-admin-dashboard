@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { SupportError, errorText } from "@/lib/support/api";
 import { categoryLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
 import { isMe, type SupportAccess } from "@/lib/support/access";
+import { ticketTitle } from "@/lib/support/discord-text";
 import { DAY, HOUR, age, since, waitTone, type WaitTone } from "@/lib/support/format";
 import type { TicketSummary } from "@/lib/support/types";
 import { NotBuilt, PlayerAvatar, Spinner, StatusPill, Tag } from "@/components/support/shared";
@@ -259,7 +260,7 @@ function MineSubject({ ticket, context }: { ticket: QueueTicket; context: RowCon
     const ask = useRowHandoverAsk(ticket);
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate">{ticket.subject}</span>
+            <span className="truncate" title={ticket.subject || undefined}>{ticketTitle(ticket).text}</span>
             {ask && <span className="truncate text-xs text-muted-foreground">{handoverAskLine(ask, context.now)}</span>}
             {away && <Reason icon={Moon}>{away}</Reason>}
         </div>
@@ -355,7 +356,7 @@ function SubjectCell({ ticket, context, line = true }: { ticket: QueueTicket; co
     const markers = <Markers ticket={ticket} context={context} />;
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate">{ticket.subject}</span>
+            <span className="truncate" title={ticket.subject || undefined}>{ticketTitle(ticket).text}</span>
             {line && (
                 <div className="flex h-5 min-w-0 items-center gap-1.5 overflow-hidden">
                     {reason}
@@ -780,7 +781,7 @@ const SUBJECT: Column = { key: "subject", header: "Subject", render: (ticket, co
 const SUBJECT_ONLY: Column = {
     key: "subject",
     header: "Subject",
-    render: (ticket) => <span className="block truncate">{ticket.subject}</span>,
+    render: (ticket) => <span className="block truncate" title={ticket.subject || undefined}>{ticketTitle(ticket).text}</span>,
 };
 const AGE: Column = {
     key: "age",
@@ -1093,7 +1094,7 @@ export function QueueList({
                                 </span>
                                 <span className="ml-auto shrink-0">{right}</span>
                             </div>
-                            <span className="truncate text-sm">{ticket.subject}</span>
+                            <span className="truncate text-sm">{ticketTitle(ticket).text}</span>
                             <div className="flex h-6 min-w-0 items-center gap-1.5">
                                 <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                                     <MobileLine ticket={ticket} context={context} />
