@@ -8,7 +8,7 @@ import { isMe } from "@/lib/support/access";
 import { isSupportError, supportRequest, ticketPath, useInvalidateSupport } from "@/lib/support/api";
 import { describeError } from "@/lib/support/copy";
 import { useStreamEvent } from "@/lib/support/events";
-import { IS_MAC, SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
+import { SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
 import type { Macro, PostMessage, StaffMember, Suggestion } from "@/lib/support/types";
 import { Chip, ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
@@ -710,6 +710,7 @@ export function Composer() {
                     }}
                     onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
                     onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) return;
                         if (mention) {
                             const count = mentionStaff.items.length;
                             if (event.key === "ArrowDown" && count > 0) {
@@ -759,7 +760,7 @@ export function Composer() {
                         if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && event.shiftKey) {
                             event.preventDefault();
                             if (mode === "reply" && canSendResolve) sendAndResolve();
-                        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                        } else if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!phone || event.ctrlKey || event.metaKey)) {
                             event.preventDefault();
                             submit();
                         } else if (event.key === "Escape") {
@@ -845,9 +846,9 @@ export function Composer() {
                         className={cn(SEND_TONE[mode], moreSends && "rounded-r-none")}
                         disabled={sendDisabled}
                         onClick={submit}
-                        title={`${sendLabel} (${SEND_KEY}+Enter)`}
+                        title={phone ? sendLabel : `${sendLabel} (Enter)`}
                         aria-label={sendLabel}
-                        aria-keyshortcuts={IS_MAC ? "Meta+Enter" : "Control+Enter"}
+                        aria-keyshortcuts={phone ? undefined : "Enter"}
                     >
                         {busy === "send" || busy === "triage" ? <Spinner className="size-3.5" /> : sendIcon}
                         {!(phone && mode === "reply") && sendLabel}

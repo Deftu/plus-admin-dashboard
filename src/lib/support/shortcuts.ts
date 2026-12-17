@@ -122,9 +122,9 @@ export const SHORTCUT_GROUPS: ShortcutGroup[][] = [
             rows: [
                 { label: "Pick a macro", keys: ["/"] },
                 { label: "Mention staff in a note", keys: ["@"] },
-                { label: "Send", keys: [SEND_KEY, "Enter"] },
+                { label: "Send", keys: ["Enter"] },
                 { label: "Send and resolve", keys: [SEND_KEY, "Shift", "Enter"] },
-                { label: "New line", keys: ["Enter"] },
+                { label: "New line", keys: ["Shift", "Enter"] },
                 { label: "Leave the box", keys: ["Esc"] },
             ],
         },
