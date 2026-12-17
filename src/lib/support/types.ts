@@ -557,11 +557,21 @@ export interface PostMessage {
     macro_id?: string;
     as_helper?: boolean;
     triage?: boolean;
+    image_ids?: string[];
 }
 
 export interface PostedMessage {
     message: StaffMessage;
+    attachments?: StaffAttachment[];
     claimed: boolean;
+}
+
+export interface UploadedImage {
+    id: string;
+    file_name: string;
+    content_type: string;
+    size_bytes: number;
+    expires_at: string;
 }
 
 export interface Merged {
