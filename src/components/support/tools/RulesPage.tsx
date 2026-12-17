@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Info, MoreHorizontal, Plus, Search, Send, Sparkles, Trash2, Workflow, Zap } from "lucide-react";
+import { CircleCheck, Info, MoreHorizontal, Plus, Search, Send, Sparkles, Trash2, Workflow, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { errorText, supportRequest, useSupportMutation } from "@/lib/support/api";
 import { useSupportAccess, type SupportAccess } from "@/lib/support/access";
-import { CATEGORIES, REQUEST_LABELS, categoryLabel } from "@/lib/support/copy";
+import { CATEGORIES, REQUEST_LABELS, categoryLabel, resolutionLabel } from "@/lib/support/copy";
 import type { Rule } from "@/lib/support/types";
 import { Page, PageHeader } from "@/components/page";
 import { ErrorNote, QueryState } from "@/components/support/shared";
@@ -28,6 +28,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ruleResolvesAs } from "@/components/support/ticket/composer/Resolves";
 import { RuleEditor } from "@/components/support/tools/RuleEditor";
 import {
     AUTO_REPLY_LINE,
@@ -232,14 +233,7 @@ export function RuleSummary({ rule }: { rule: Rule }) {
         parts.push(<span key="s">{signatures.length === 1 ? "log signature" : `${signatures.length} log signatures`}</span>);
     }
     if (match.first_message_only) parts.push(<span key="f">first message only</span>);
-    if (set?.resolution) {
-        parts.push(
-            <span key="r">
-                resolves {set.resolution}
-                {set.resolution_detail ? ` · ${set.resolution_detail}` : ""}
-            </span>,
-        );
-    }
+    if (set?.resolution_detail && ruleResolvesAs(rule)) parts.push(<span key="r">mod {set.resolution_detail}</span>);
     if (set?.requests?.length) {
         parts.push(<span key="q">requests {set.requests.map((kind) => REQUEST_LABELS[kind].toLowerCase()).join(", ")}</span>);
     }
@@ -258,9 +252,28 @@ export function RuleSummary({ rule }: { rule: Rule }) {
     );
 }
 
+export function ResolvesBadge({ rule }: { rule: Rule }) {
+    const resolves = ruleResolvesAs(rule);
+    if (!resolves) return null;
+    const label = resolutionLabel(resolves);
+    if (rule.mode === "auto_reply") {
+        return (
+            <Badge tone="amber" sq icon={<CircleCheck />} title={`Auto replies with this rule resolve the ticket as ${label}.`}>
+                Auto resolves as {label}
+            </Badge>
+        );
+    }
+    return (
+        <Badge tone="green" sq icon={<CircleCheck />} title={`Sending this suggestion resolves the ticket as ${label}.`}>
+            Resolves as {label}
+        </Badge>
+    );
+}
+
 export function RuleMarks({ rule }: { rule: Rule }) {
     return (
         <>
+            <ResolvesBadge rule={rule} />
             {isKnownConflict(rule) && (
                 <Badge tone="blue" sq>
                     Known conflict

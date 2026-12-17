@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
     AlertTriangle,
     BotMessageSquare,
+    Check,
     Clock,
     Flag,
     Info,
@@ -15,6 +16,7 @@ import {
     Wrench,
     Zap,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSupportAccess } from "@/lib/support/access";
@@ -26,6 +28,7 @@ import type { Channel, LinkApproval, StaffMessage, TicketDetail, TicketEvent } f
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
+import { resolvedText } from "@/components/support/ticket/composer/Resolves";
 import { AttachmentCard, AttachmentShell } from "@/components/support/ticket/attachments/AttachmentCard";
 import { ImagePreview, canPreview } from "@/components/support/ticket/attachments/ImagePreview";
 import { DraftCard, HeldDraftCard } from "@/components/support/ticket/timeline/DraftCard";
@@ -93,6 +96,14 @@ export interface MessageExtras {
     screen: TicketEvent | null;
     held?: TicketEvent | null;
     approvals: LinkApproval[];
+    resolved?: RuleResolved | null;
+}
+
+export interface RuleResolved {
+    as: string;
+    detail: string | null;
+    ruleId: string | null;
+    ruleName: string | null;
 }
 
 const CHANNEL_META: Record<Channel, string | null> = {
@@ -491,6 +502,7 @@ function TeamMessage({
             )}
             {original}
             <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
+            {extras.resolved && <ResolvedMark resolved={extras.resolved} />}
             {extras.updateFailed && (
                 <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                     <AlertTriangle className="size-3.5" />
@@ -503,6 +515,28 @@ function TeamMessage({
                 </div>
             ))}
         </Row>
+    );
+}
+
+function ResolvedMark({ resolved }: { resolved: RuleResolved }) {
+    return (
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <TkBadge tone="green" square icon={<Check />}>
+                Auto reply · resolved the ticket as {resolvedText(resolved.as, resolved.detail)}
+            </TkBadge>
+            {resolved.ruleName && (
+                <span className="min-w-0 truncate">
+                    Rule:{" "}
+                    {resolved.ruleId ? (
+                        <Link to="/support/rules" search={{ rule: resolved.ruleId } as never} className="text-primary underline-offset-[3px] hover:underline">
+                            {resolved.ruleName}
+                        </Link>
+                    ) : (
+                        resolved.ruleName
+                    )}
+                </span>
+            )}
+        </div>
     );
 }
 

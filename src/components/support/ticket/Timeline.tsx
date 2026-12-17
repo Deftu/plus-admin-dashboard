@@ -10,7 +10,7 @@ import { AttachmentViewer } from "@/components/support/ticket/attachments/Attach
 import { EventLine } from "@/components/support/ticket/timeline/EventLine";
 import { LinkApprovalCard } from "@/components/support/ticket/timeline/LinkApprovals";
 import { MessageItem, type MessageExtras } from "@/components/support/ticket/timeline/MessageItem";
-import { dataNumber, personaName, useProjects, welcomeId, type TicketExtras } from "@/components/support/ticket/timeline/lib";
+import { dataNumber, dataString, personaName, useProjects, welcomeId, type TicketExtras } from "@/components/support/ticket/timeline/lib";
 import { isClearRecord, isCleared } from "@/components/support/ticket/timeline/screening";
 import { AgentAvatar, SysLine } from "@/components/support/ticket/ui";
 
@@ -87,6 +87,16 @@ export function Timeline() {
             if (line) folded.add(line.id);
         }
         for (const event of ticket.events) {
+            const replyId = event.kind === "rule" && event.data.resolved === true ? dataNumber(event.data, "reply_id") : null;
+            const resolvedAs = dataString(event.data, "resolved_as");
+            if (replyId !== null && resolvedAs && messageIds.has(replyId)) {
+                extra(replyId).resolved = {
+                    as: resolvedAs,
+                    detail: dataString(event.data, "resolved_detail"),
+                    ruleId: dataString(event.data, "rule_id"),
+                    ruleName: dataString(event.data, "name"),
+                };
+            }
             const messageId = dataNumber(event.data, "message_id");
             if (messageId !== null && messageIds.has(messageId)) {
                 const target = mergeTargets.get(messageId);

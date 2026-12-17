@@ -9,7 +9,7 @@ import { isSupportError, supportRequest, ticketPath, useInvalidateSupport } from
 import { describeError } from "@/lib/support/copy";
 import { useStreamEvent } from "@/lib/support/events";
 import { SEND_KEY, modHint, modShortcut, useShortcut } from "@/lib/support/shortcuts";
-import type { Macro, PostMessage, StaffMember, Suggestion } from "@/lib/support/types";
+import type { Macro, PostMessage, Resolution, StaffMember, Suggestion } from "@/lib/support/types";
 import { Chip, ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +42,7 @@ import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
 import { MentionMenu, insertMention, mentionAt, useMentionStaff } from "./composer/MentionMenu";
 import { OwnershipPrompt, type PromptChoice, type PromptKind } from "./composer/OwnershipPrompt";
+import { ResolvesChip, macroResolvesAs, suggestionResolvesAs } from "./composer/Resolves";
 import { Suggestions } from "./composer/Suggestions";
 
 interface Outgoing {
@@ -82,7 +83,7 @@ export function Composer() {
     const textRef = useRef(composer.text);
     textRef.current = composer.text;
 
-    const [macro, setMacro] = useState<{ id: string; name: string } | null>(null);
+    const [macro, setMacro] = useState<{ id: string; name: string; resolves: Resolution | null } | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [rendering, setRendering] = useState(false);
     const [renderError, setRenderError] = useState<unknown>(null);
@@ -420,7 +421,7 @@ export function Composer() {
             const rendered = await renderMacro(session, picked.id, ticket.id);
             const current = replace ? "" : textRef.current;
             composer.setText(current.trim() ? `${current.trimEnd()}\n\n${rendered.content}` : rendered.content);
-            setMacro({ id: picked.id, name: picked.name });
+            setMacro({ id: picked.id, name: picked.name, resolves: macroResolvesAs(picked) });
         } catch (caught) {
             setRenderError(caught);
         } finally {
@@ -432,7 +433,7 @@ export function Composer() {
     const applySuggestion = (suggestion: Suggestion) => {
         const current = textRef.current;
         composer.setText(current.trim() ? `${current.trimEnd()}\n\n${suggestion.content}` : suggestion.content);
-        setMacro({ id: suggestion.macro_id, name: suggestion.macro_name });
+        setMacro({ id: suggestion.macro_id, name: suggestion.macro_name, resolves: suggestionResolvesAs(suggestion) });
         setMode("reply");
         boxRef.current?.focus();
     };
@@ -537,6 +538,7 @@ export function Composer() {
 
     const macroParts = macroInfo ? macroActionParts(macroInfo.actions, macroInfo.triage) : [];
     const actionsSkipped = mode !== "reply" || helperOnly;
+    const resolvesOnSend = !actionsSkipped && !closed ? (macro?.resolves ?? null) : null;
 
     const triageInPlay = macroInfo?.triage || (slashOpen && slash.items.some((item) => item.triage));
     let hint: ReactNode = null;
@@ -774,6 +776,7 @@ export function Composer() {
                     <Zap className="size-3.5 shrink-0" aria-hidden />
                     <span className="font-medium text-foreground">{macro.name}</span>
                     {macroInfo?.stale && <Chip tone="warn">Stale</Chip>}
+                    {resolvesOnSend && <ResolvesChip as={resolvesOnSend} label="Resolves on send" />}
                     {macroParts.length > 0 && (
                         <span className={cn(actionsSkipped && "line-through")}>With it: {macroParts.join(" · ")}</span>
                     )}

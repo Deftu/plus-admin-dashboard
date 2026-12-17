@@ -17,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TkBadge } from "../ui";
 import { macroActionParts, useMacros } from "./api";
+import { ResolvesChip, macroResolvesAs } from "./Resolves";
 
 export const MENU =
     "rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-10px_rgb(0_0_0/22%)] dark:shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-8px_rgb(0_0_0/60%)]";
@@ -46,6 +47,7 @@ function sortByCategory(list: Macro[], category: string | null): Macro[] {
 function MacroRow({ macro }: { macro: Macro }) {
     const parts = macroActionParts(macro.actions, macro.triage);
     const sub = macro.stale ? staleLine(macro) : parts.join(" · ");
+    const resolves = macroResolvesAs(macro);
     return (
         <>
             <Zap className="mt-px size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -53,8 +55,9 @@ function MacroRow({ macro }: { macro: Macro }) {
                 <span className="truncate">{macro.name}</span>
                 {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
             </span>
-            {(macro.triage || macro.stale) && (
+            {(macro.triage || macro.stale || resolves) && (
                 <span className="ml-auto flex shrink-0 gap-1.5 pl-4">
+                    {resolves && <ResolvesChip as={resolves} />}
                     {macro.triage && <TkBadge tone="gray">Triage</TkBadge>}
                     {macro.stale && <TkBadge tone="amber">Stale</TkBadge>}
                 </span>

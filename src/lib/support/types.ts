@@ -650,6 +650,8 @@ export interface Macro {
     created_by: number | null;
     updated_at: string;
     uses: number;
+    resolves?: boolean;
+    resolves_as?: Resolution | null;
 }
 
 export interface NewMacro {
@@ -694,6 +696,8 @@ export interface Rule {
     hits: number;
     accepted: number;
     low_accept_rate: boolean;
+    resolves?: boolean;
+    resolves_as?: Resolution | null;
     updated_at: string;
 }
 
@@ -739,6 +743,8 @@ export interface Suggestion {
     macro_id: string;
     macro_name: string;
     content: string;
+    resolves?: boolean;
+    resolves_as?: Resolution | null;
     suggested_at: string;
 }
 
