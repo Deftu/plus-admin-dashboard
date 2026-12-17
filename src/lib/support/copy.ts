@@ -28,7 +28,7 @@ const ERRORS: Record<string, string> = {
     open_tickets: "Every ticket in this incident has to be resolved or detached before it can close.",
     panel_pending: "The last post hasn't gone up yet.",
     exists: "This reply is already a training example.",
-    repo_not_allowed: "That repo isn't on the allowlist for support issues.",
+    repo_not_allowed: "That repo isn't on the support allowlist. Add it in Support settings, or set it as a project's repo.",
     github_not_configured: "The GitHub app isn't set up yet, so issues can't be filed.",
     github_unavailable: "GitHub didn't take the issue, so it was saved as a draft.",
     filed_not_recorded: "The issue is on GitHub, but the ticket couldn't be updated. Resolve it by hand.",
