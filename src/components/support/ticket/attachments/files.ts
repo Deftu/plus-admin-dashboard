@@ -29,9 +29,10 @@ export function fileErrorText(error: unknown): string {
 }
 
 const TEXT_EXTENSIONS = /\.(log|txt|json|json5|toml|yml|yaml|cfg|conf|properties|ini|csv|md|xml)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp)$/i;
 
 export function isImage(file: StaffAttachment): boolean {
-    return file.kind === "screenshot" || file.content_type.startsWith("image/");
+    return file.kind === "screenshot" || file.content_type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.file_name);
 }
 
 export function isText(file: StaffAttachment): boolean {

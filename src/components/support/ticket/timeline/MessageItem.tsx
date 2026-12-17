@@ -27,6 +27,7 @@ import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { AttachmentCard, AttachmentShell } from "@/components/support/ticket/attachments/AttachmentCard";
+import { ImagePreview, canPreview } from "@/components/support/ticket/attachments/ImagePreview";
 import { DraftCard, HeldDraftCard } from "@/components/support/ticket/timeline/DraftCard";
 import { FlagDialog } from "@/components/support/ticket/timeline/FlagDialog";
 import { LinkApprovalCard } from "@/components/support/ticket/timeline/LinkApprovals";
@@ -39,7 +40,7 @@ import {
     requestForMessage,
     waited,
 } from "@/components/support/ticket/timeline/lib";
-import { MediaPreviews, RichText, onlyMedia } from "@/components/support/ticket/timeline/RichText";
+import { MediaPreviews, RichText, onlyMedia, previewedFileIds } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
@@ -192,29 +193,35 @@ function Files({
     message,
     onOpenFile,
     viewing = null,
+    shown,
 }: FileProps & {
     ticket: TicketDetail;
     message: StaffMessage;
+    shown?: Set<string>;
 }) {
     const files = message.attachment_ids
         .map((id) => ticket.attachments.find((item) => item.id === id))
         .filter((item) => item !== undefined);
     if (!files.length) return null;
     const requests = ticket.requests ?? [];
+    const titleFor = (id: string) => {
+        const request = requests.find((item) => item.attachment_id === id);
+        return request ? `Fulfils the ${REQUEST_LABELS[request.kind].toLowerCase()} request` : undefined;
+    };
+    const images = files.filter((file) => canPreview(file) && !shown?.has(file.id));
+    const others = files.filter((file) => !images.includes(file));
     return (
         <div className="flex max-w-full flex-col gap-1.5">
-            {files.map((file) => {
-                const request = requests.find((item) => item.attachment_id === file.id);
-                return (
-                    <AttachmentCard
-                        key={file.id}
-                        file={file}
-                        onOpen={onOpenFile}
-                        active={viewing === file.id}
-                        title={request ? `Fulfils the ${REQUEST_LABELS[request.kind].toLowerCase()} request` : undefined}
-                    />
-                );
-            })}
+            {images.length > 0 && (
+                <div className="flex max-w-full flex-wrap gap-1.5">
+                    {images.map((file) => (
+                        <ImagePreview key={file.id} file={file} onOpen={onOpenFile} active={viewing === file.id} title={titleFor(file.id)} />
+                    ))}
+                </div>
+            )}
+            {others.map((file) => (
+                <AttachmentCard key={file.id} file={file} onOpen={onOpenFile} active={viewing === file.id} title={titleFor(file.id)} />
+            ))}
         </div>
     );
 }
@@ -345,6 +352,10 @@ function ContactMessage({
     const spark = request?.kind === "spark_profile" && request.spark_url;
     const channel = !spark && (!previous || previous.channel !== message.channel) ? CHANNEL_META[message.channel] : null;
     const { marker, original } = useOriginal(message, extras);
+    const attached = message.attachment_ids
+        .map((id) => ticket.attachments.find((item) => item.id === id))
+        .filter((item) => item !== undefined);
+    const media = !spark && !message.deleted_at;
     return (
         <Row
             avatar={
@@ -387,17 +398,15 @@ function ContactMessage({
             ) : (
                 !(onlyMedia(message.content) && !message.deleted_at) && <Bubble message={message} tone="contact" names={names} />
             )}
-            {!spark && !message.deleted_at && (
-                <MediaPreviews
-                    content={message.content}
-                    files={message.attachment_ids
-                        .map((id) => ticket.attachments.find((item) => item.id === id))
-                        .filter((item) => item !== undefined)}
-                    onOpenFile={onOpenFile}
-                />
-            )}
+            {media && <MediaPreviews content={message.content} files={attached} onOpenFile={onOpenFile} />}
             {original}
-            <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
+            <Files
+                ticket={ticket}
+                message={message}
+                onOpenFile={onOpenFile}
+                viewing={viewing}
+                shown={media ? previewedFileIds(message.content, attached) : undefined}
+            />
             {message.awaiting_choice && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">Waiting for the player to pick Same problem or Something new</p>
             )}

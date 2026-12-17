@@ -103,6 +103,16 @@ function matchingFile(media: DiscordMedia, files: StaffAttachment[]): StaffAttac
     return files.find((file) => file.storage === "discord_ref" && file.gone_at === null && file.file_name === media.name) ?? null;
 }
 
+export function previewedFileIds(content: string, files: StaffAttachment[]): Set<string> {
+    const ids = new Set<string>();
+    for (const media of mediaLinks(content)) {
+        if (media.kind !== "image") continue;
+        const file = matchingFile(media, files);
+        if (file) ids.add(file.id);
+    }
+    return ids;
+}
+
 function MediaItem({ media, file, onOpenFile }: { media: DiscordMedia; file: StaffAttachment | null; onOpenFile: (id: string) => void }) {
     const [failed, setFailed] = useState(false);
     const caption = (
