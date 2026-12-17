@@ -4,6 +4,7 @@ import {
     BotMessageSquare,
     Check,
     Clock,
+    EyeOff,
     Flag,
     Info,
     Lock,
@@ -619,6 +620,13 @@ function NoteMessage({
             <div className="mt-2 empty:hidden">
                 <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
             </div>
+            {message.attachment_ids.length > 0 && message.author_kind === "staff" && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <EyeOff className="size-3.5 shrink-0" aria-hidden />
+                    {message.attachment_ids.length === 1 ? "This image stays with the team." : "These images stay with the team."} The player never sees{" "}
+                    {message.attachment_ids.length === 1 ? "it" : "them"}.
+                </p>
+            )}
         </TkNote>
     );
 }

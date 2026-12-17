@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { BotMessageSquare, ChevronDown, CircleCheck, Eye, EyeOff, Lock, Merge, Paperclip, Pause, Plus, Reply, Send, X, Zap } from "lucide-react";
+import { BotMessageSquare, ChevronDown, CircleCheck, Eye, EyeOff, ImagePlus, Lock, Merge, Paperclip, Pause, Plus, Reply, Send, X, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSession } from "@/lib/session";
@@ -42,6 +42,8 @@ import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
 import { MentionMenu, insertMention, mentionAt, useMentionStaff } from "./composer/MentionMenu";
 import { OwnershipPrompt, type PromptChoice, type PromptKind } from "./composer/OwnershipPrompt";
+import { IMAGE_ACCEPT, MAX_IMAGES, imageFiles, usePendingImages } from "./composer/images";
+import { PendingImages } from "./composer/PendingImages";
 import { ResolvesChip, macroResolvesAs, suggestionResolvesAs } from "./composer/Resolves";
 import { Suggestions } from "./composer/Suggestions";
 
@@ -49,6 +51,7 @@ interface Outgoing {
     content: string;
     macroId: string | null;
     fromBox: boolean;
+    imageIds: string[];
     triage?: boolean;
 }
 
@@ -104,6 +107,10 @@ export function Composer() {
     const [mentionClosed, setMentionClosed] = useState<string | null>(null);
     const [mentionActive, setMentionActive] = useState(0);
     const mentionId = useId();
+    const images = usePendingImages(session, ticket.id);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const dragDepth = useRef(0);
+    const [dragging, setDragging] = useState(false);
 
     const closed = ticket.status === "closed";
     const takenFromMe = takeover !== null;
@@ -254,9 +261,17 @@ export function Composer() {
         if (flags.as_helper) body.as_helper = true;
         if (out.triage) body.triage = true;
         if (out.macroId) body.macro_id = out.macroId;
-        const posted = await postMessage(session, ticket.id, body);
+        if (out.imageIds.length > 0) body.image_ids = out.imageIds;
+        let posted;
+        try {
+            posted = await postMessage(session, ticket.id, body);
+        } catch (caught) {
+            if (out.imageIds.length > 0 && isSupportError(caught, "image_missing")) images.reuploadAll();
+            throw caught;
+        }
         if (out.fromBox) {
             if (textRef.current.trim() === out.content) composer.setText("");
+            if (out.imageIds.length > 0) images.clear(out.imageIds);
             setMacro(null);
         }
         if (posted.claimed) toast.success("Claimed");
@@ -267,8 +282,8 @@ export function Composer() {
     const latestSend = useRef<() => Promise<void>>(async () => {});
     latestSend.current = async () => {
         const text = textRef.current.trim();
-        if (!text) return;
-        await post({ content: text, macroId: macro?.id ?? null, fromBox: true }, {});
+        if (!text && images.ids.length === 0) return;
+        await post({ content: text, macroId: macro?.id ?? null, fromBox: true, imageIds: images.ids }, {});
     };
 
     useEffect(() => {
@@ -330,18 +345,21 @@ export function Composer() {
         content,
         macroId: macro?.id ?? null,
         fromBox: true,
+        imageIds: images.ids,
         triage,
     });
 
     const locked = removed || busy !== null || rendering || composer.sending;
     const replyBlocked = mode === "reply" && (closed || !canReply);
-    const canSubmit = !!content && !over && !locked && !replyBlocked;
-    const sendDisabled = over || locked || replyBlocked;
+    const imagesPending = images.uploading || images.failed;
+    const hasBody = !!content || images.ids.length > 0;
+    const canSubmit = hasBody && !over && !locked && !replyBlocked && !imagesPending;
+    const sendDisabled = over || locked || replyBlocked || imagesPending;
     const canSendResolve = mode === "reply" && ticket.can_manage && !helperOnly && !closed && !removed;
     const showTriage = mode === "reply" && ticket.can_manage && ticket.ownership === "up_for_grabs" && !closed;
 
     const submit = () => {
-        if (!content && !sendDisabled) {
+        if (!hasBody && !sendDisabled) {
             boxRef.current?.focus();
             return;
         }
@@ -359,11 +377,11 @@ export function Composer() {
     };
 
     const sendAndResolve = () => {
-        if (!content && canSendResolve && !over && !locked) {
+        if (!hasBody && canSendResolve && !over && !locked) {
             boxRef.current?.focus();
             return;
         }
-        if (!canSendResolve || !content || over || locked) return;
+        if (!canSendResolve || !hasBody || over || locked || imagesPending) return;
         sendPublic(fromBox(), "send", true);
     };
 
@@ -440,7 +458,7 @@ export function Composer() {
 
     const sendSuggestion = (suggestion: Suggestion) => {
         sendPublic(
-            { content: suggestion.content, macroId: suggestion.macro_id, fromBox: false },
+            { content: suggestion.content, macroId: suggestion.macro_id, fromBox: false, imageIds: [] },
             `suggestion:${suggestion.rule_id}`,
         );
     };
@@ -494,7 +512,7 @@ export function Composer() {
     useShortcut(
         "e",
         () => {
-            if (mode === "reply" && content) sendAndResolve();
+            if (mode === "reply" && hasBody) sendAndResolve();
             else resolve.open("resolve");
         },
         { enabled: ticket.can_manage && !removed && !closed },
@@ -596,8 +614,42 @@ export function Composer() {
     const sendIcon = mode === "note" ? <Lock /> : mode === "whisper" ? <BotMessageSquare /> : <Send />;
     const phonePause = phone && mode === "whisper" && agentWorking && ticket.can_manage && access.manage;
 
+    const carriesFiles = (event: DragEvent<HTMLDivElement>) => !removed && event.dataTransfer.types.includes("Files");
+
     return (
-        <div className="relative flex shrink-0 flex-col gap-2 border-t bg-background p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:p-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+            className="relative flex shrink-0 flex-col gap-2 border-t bg-background p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:p-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            onDragEnter={(event) => {
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                dragDepth.current += 1;
+                setDragging(true);
+            }}
+            onDragOver={(event) => {
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(event) => {
+                if (!carriesFiles(event)) return;
+                dragDepth.current = Math.max(0, dragDepth.current - 1);
+                if (dragDepth.current === 0) setDragging(false);
+            }}
+            onDrop={(event) => {
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                dragDepth.current = 0;
+                setDragging(false);
+                images.add(imageFiles(event.dataTransfer.files));
+                boxRef.current?.focus();
+            }}
+        >
+            {dragging && (
+                <div className="pointer-events-none absolute inset-1 z-40 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/70 bg-background/90 text-sm font-medium text-foreground">
+                    <ImagePlus className="size-4 text-primary" aria-hidden />
+                    {mode === "reply" ? "Drop images to attach" : "Drop images to attach. Only staff see them."}
+                </div>
+            )}
             {ownerAsk && (
                 <HandoverAsked
                     request={ownerAsk}
@@ -655,6 +707,15 @@ export function Composer() {
                     This ticket is closed, so replies can't be sent. Notes still work.
                 </p>
             )}
+            <PendingImages
+                images={images.images}
+                notice={images.notice}
+                staffOnly={mode !== "reply"}
+                player={player}
+                disabled={locked}
+                onRemove={images.remove}
+                onRetry={images.retry}
+            />
             <div className="relative">
                 {slashOpen && (
                     <SlashMacroMenu
@@ -711,6 +772,12 @@ export function Composer() {
                         composer.setText(event.target.value);
                     }}
                     onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+                    onPaste={(event) => {
+                        const files = imageFiles(event.clipboardData.files);
+                        if (files.length === 0) return;
+                        event.preventDefault();
+                        images.add(files);
+                    }}
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) return;
                         if (mention) {
@@ -826,12 +893,30 @@ export function Composer() {
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            disabled
-                            aria-label="Attach a file"
-                            title="Attaching files from the panel isn't available yet"
+                            disabled={removed || images.images.length >= MAX_IMAGES}
+                            aria-label="Attach images"
+                            title={
+                                images.images.length >= MAX_IMAGES
+                                    ? `A message can have up to ${MAX_IMAGES} images`
+                                    : "Attach images. You can also paste or drop them."
+                            }
+                            onClick={() => fileRef.current?.click()}
                         >
                             <Paperclip />
                         </Button>
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept={IMAGE_ACCEPT}
+                            multiple
+                            hidden
+                            tabIndex={-1}
+                            onChange={(event) => {
+                                images.add(imageFiles(event.target.files));
+                                event.target.value = "";
+                                boxRef.current?.focus();
+                            }}
+                        />
                     </>
                 )}
                 {rendering && <Spinner className="text-muted-foreground" />}
@@ -871,16 +956,16 @@ export function Composer() {
                             <DropdownMenuContent align="end" className="w-64">
                                 {canSendResolve && (
                                     <DropdownMenuItem
-                                        disabled={over || locked}
-                                        onSelect={() => (content ? sendAndResolve() : resolve.open("resolve"))}
+                                        disabled={over || locked || (hasBody && imagesPending)}
+                                        onSelect={() => (hasBody ? sendAndResolve() : resolve.open("resolve"))}
                                     >
                                         <CircleCheck className="text-muted-foreground" />
-                                        {content ? "Send and resolve" : "Resolve without a reply"}
-                                        {!phone && <DropdownMenuShortcut>{content ? `${SEND_KEY}+Shift+Enter` : "e"}</DropdownMenuShortcut>}
+                                        {hasBody ? "Send and resolve" : "Resolve without a reply"}
+                                        {!phone && <DropdownMenuShortcut>{hasBody ? `${SEND_KEY}+Shift+Enter` : "e"}</DropdownMenuShortcut>}
                                     </DropdownMenuItem>
                                 )}
                                 {showTriage && (
-                                    <DropdownMenuItem disabled={!content || over || locked} onSelect={() => sendPublic(fromBox(true), "triage")}>
+                                    <DropdownMenuItem disabled={!hasBody || over || locked || imagesPending} onSelect={() => sendPublic(fromBox(true), "triage")}>
                                         <Reply className="text-muted-foreground" />
                                         <span className="flex flex-col">
                                             Reply without claiming

@@ -40,6 +40,10 @@ const ERRORS: Record<string, string> = {
     done: "Someone already marked this done.",
     agent_paused: "The agent is paused right now.",
     turn_stale: "Frost's turn ended before this went through.",
+    too_big: "That image is over 8 MB.",
+    wrong_type: "That file isn't a PNG, JPEG, GIF or WebP image.",
+    too_many_images: "A message can have up to 4 images.",
+    image_missing: "An image expired before it was sent, so it's uploading again. Send once it's done.",
 };
 
 export function describeError(status: number, code: string | null, body: Record<string, unknown>): string {
