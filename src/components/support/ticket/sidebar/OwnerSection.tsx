@@ -3,7 +3,6 @@ import { ArrowRightLeft, Bot, BotMessageSquare, Check, ChevronDown, Eye, Hand, I
 import { toast } from "sonner";
 import { SupportError, errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { isMe } from "@/lib/support/access";
-import { handoffLabel } from "@/lib/support/copy";
 import { DAY, HOUR, ago, age, clock, since, until } from "@/lib/support/format";
 import type { StaffMember, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,7 @@ import { StaffAvatar as RosterAvatar } from "@/components/support/queue/TicketRo
 import { AgentAvatar, StaffAvatar, TkBadge } from "@/components/support/ticket/ui";
 import { awayLabel, claimsLabel, rosterOf } from "@/components/support/ticket/staff";
 import { useTicket } from "@/components/support/ticket/context";
+import { agentState, handoffReason } from "@/components/support/agent-state";
 import { draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
 import { Block, notBuiltError, putTicket, useAction, useCanWrite, useNow } from "@/components/support/ticket/sidebar/common";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
@@ -93,6 +93,8 @@ export function OwnerSection() {
     const draftHeld = draftHeldForLinks(ticket);
     const askedHandover = (ticket.handover_requests ?? []).some((request) => isMe(access, request.requester_id, request.requester_name));
 
+    const status = agentState(ticket, { persona, now, draftHeld });
+
     const agentReplies = ticket.messages.filter((message) => message.author_kind === "agent" && !message.internal && !message.deleted_at).length;
 
     let title: string;
@@ -117,7 +119,7 @@ export function OwnerSection() {
     } else {
         title = "Up for grabs";
         const waiting = ticket.up_for_grabs_since ? `Waiting ${age(ticket.up_for_grabs_since, now)}` : null;
-        const reason = ticket.handoff_reason && ticket.handoff_reason !== "screened" ? handoffLabel(ticket.handoff_reason) : null;
+        const reason = handoffReason(ticket).text;
         detail = [waiting, reason].filter(Boolean).join(" · ") || null;
     }
 
@@ -170,10 +172,10 @@ export function OwnerSection() {
 
             {agent && (
                 <TkBadge
-                    tone={pausedUntil || draftHeld ? "amber" : draftWaiting ? "blue" : "violet"}
-                    icon={pausedUntil ? <Pause /> : draftWaiting ? undefined : <LoaderCircle />}
+                    tone={pausedUntil || draftHeld ? "amber" : draftWaiting ? "blue" : status.kind === "waiting_player" ? "gray" : "violet"}
+                    icon={pausedUntil ? <Pause /> : draftWaiting ? undefined : status.kind === "working" ? <LoaderCircle /> : <Bot />}
                 >
-                    {pausedUntil ? "Paused" : draftHeld ? "Waiting for link approval" : draftWaiting ? "Draft ready" : "Agent working"}
+                    {pausedUntil ? "Paused" : draftHeld ? "Waiting for link approval" : draftWaiting ? "Draft ready" : status.label}
                 </TkBadge>
             )}
 

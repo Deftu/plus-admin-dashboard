@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session";
 import { isMe, useSupportAccess } from "@/lib/support/access";
 import { supportKey, supportRequest, ticketPath, useInvalidateSupport } from "@/lib/support/api";
 import { useStreamEvent } from "@/lib/support/events";
+import { ticketTitle } from "@/lib/support/discord-text";
 import type { StaffMember, TicketDetail, TicketSummary } from "@/lib/support/types";
 import { ErrorNote, Spinner } from "@/components/support/shared";
 import { acceptHandover, keepHandover } from "@/components/support/ticket/composer/api";
@@ -122,7 +123,7 @@ export function HandoverNotices() {
             requesterId,
             requesterName: staffName(staff.data as StaffMember[] | { items: StaffMember[] } | undefined, requesterId),
             player: cached?.contact_name ?? null,
-            subject: cached?.subject ?? null,
+            subject: cached && !ticketTitle(cached).fallback ? ticketTitle(cached).text : null,
             at: Date.now(),
         });
         if (pathname !== `/support/tickets/${ticketId}`) {
@@ -140,7 +141,7 @@ export function HandoverNotices() {
                 patchHandoverAsk(ticketId, requestId, {
                     number: ticket.number,
                     player: ticket.contact_name,
-                    subject: ticket.subject,
+                    subject: ticketTitle(ticket).fallback ? null : ticketTitle(ticket).text,
                     ...(request?.requester_name ? { requesterName: request.requester_name } : {}),
                     ...(Number.isFinite(at) ? { at } : {}),
                 });

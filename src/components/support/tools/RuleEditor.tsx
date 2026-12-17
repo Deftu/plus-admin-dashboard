@@ -5,6 +5,7 @@ import {
     Calendar,
     Check,
     CircleAlert,
+    CircleCheck,
     CircleX,
     FlaskConical,
     ListFilter,
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { SupportError, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess } from "@/lib/support/access";
 import { usePageCrumb } from "@/lib/support/crumbs";
-import { CATEGORIES, REQUEST_KINDS, RESOLUTION_HINTS, categoryLabel, categoryShort } from "@/lib/support/copy";
+import { CATEGORIES, REQUEST_KINDS, RESOLUTION_HINTS, categoryLabel, categoryShort, resolutionLabel } from "@/lib/support/copy";
 import type { NewRule, RequestKind, Resolution, RuleMatch, RuleMode, RuleSet, RuleTestResult } from "@/lib/support/types";
 import { Page } from "@/components/page";
 import { ErrorNote, NotBuilt, QueryState, Spinner } from "@/components/support/shared";
@@ -504,6 +505,7 @@ function RuleForm({ rule, onOpen }: { rule: RuleRow | null; onOpen: (id: string 
                                 />
                             </div>
                             {!canAuto && editable && <p className="text-xs text-muted-foreground">You can still edit what this rule matches and suggests.</p>}
+                            <ResolvesNote form={form} />
                             <p className="text-xs text-muted-foreground">Every auto reply ends with: "{AUTO_REPLY_LINE}"</p>
                         </div>
                     </Panel>
@@ -524,6 +526,27 @@ function RuleForm({ rule, onOpen }: { rule: RuleRow | null; onOpen: (id: string 
                 </div>
             </div>
         </>
+    );
+}
+
+function ResolvesNote({ form }: { form: Form }) {
+    if (form.resolution === NONE) return null;
+    const label = resolutionLabel(form.resolution);
+    const modOnly = form.resolution === "third_party_mod" ? " Only when the log shows mods the player added." : "";
+    if (form.mode === "auto_reply") {
+        return (
+            <Notice tone="warn" icon={<CircleCheck />} title={`Auto replies with this rule resolve the ticket as ${label}.`}>
+                It only resolves when the rule fires on its own and nobody owns the ticket.{modOnly}
+            </Notice>
+        );
+    }
+    return (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <CircleCheck className="mt-px size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+            <span>
+                Sending this suggestion with its macro resolves the ticket as {label}.{modOnly}
+            </span>
+        </p>
     );
 }
 

@@ -55,6 +55,7 @@ import { isMe } from "@/lib/support/access";
 import { clock, day, atClock, clockInline } from "@/lib/support/format";
 import type { Project, RequestKind, SupportRequest, TicketDetail, TicketEvent, TicketStatus } from "@/lib/support/types";
 import { useTicket } from "@/components/support/ticket/context";
+import { resolvedText } from "@/components/support/ticket/composer/Resolves";
 import { nameOf, useStaffNames } from "@/components/support/ticket/sidebar/escalation";
 import { ScreenEvent } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
@@ -467,9 +468,12 @@ function describe(
             const name = dataString(data, "name");
             const rule = name ? `The rule ${name}` : "A rule";
             const outcome = dataString(data, "outcome");
+            const resolvedAs = data.resolved === true ? dataString(data, "resolved_as") : null;
+            const resolved = resolvedAs ? ` and resolved the ticket as ${resolvedText(resolvedAs, dataString(data, "resolved_detail"))}` : "";
             if (outcome === "suggested") return { icon: <Wand2 />, text: `${rule} suggested a reply. It wasn't sent.` };
-            if (outcome === "sent") return { icon: <Wand2 />, text: `${rule} sent an automatic reply` };
-            if (outcome === "accepted") return { icon: <Wand2 />, text: `${actor ?? "Staff"} sent a reply ${name ? `the rule ${name}` : "a rule"} suggested` };
+            if (outcome === "sent") return { icon: <Wand2 />, text: `${rule} sent an automatic reply${resolved}` };
+            if (outcome === "accepted") return { icon: <Wand2 />, text: `${actor ?? "Staff"} sent a reply ${name ? `the rule ${name}` : "a rule"} suggested${resolved}` };
+            if (resolvedAs) return { icon: <Wand2 />, text: `${rule} resolved the ticket as ${resolvedText(resolvedAs, dataString(data, "resolved_detail"))}` };
             return { icon: <Wand2 />, text: `${rule} changed this ticket` };
         }
         case "language": {

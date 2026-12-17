@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
     AlertTriangle,
     BotMessageSquare,
+    Check,
     Clock,
     Flag,
     Info,
@@ -15,17 +16,21 @@ import {
     Wrench,
     Zap,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSupportAccess } from "@/lib/support/access";
 import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { REQUEST_LABELS } from "@/lib/support/copy";
 import { clock } from "@/lib/support/format";
+import type { MentionNames } from "@/lib/support/discord-text";
 import type { Channel, LinkApproval, StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
+import { resolvedText } from "@/components/support/ticket/composer/Resolves";
 import { AttachmentCard, AttachmentShell } from "@/components/support/ticket/attachments/AttachmentCard";
+import { ImagePreview, canPreview } from "@/components/support/ticket/attachments/ImagePreview";
 import { DraftCard, HeldDraftCard } from "@/components/support/ticket/timeline/DraftCard";
 import { FlagDialog } from "@/components/support/ticket/timeline/FlagDialog";
 import { LinkApprovalCard } from "@/components/support/ticket/timeline/LinkApprovals";
@@ -38,6 +43,7 @@ import {
     requestForMessage,
     waited,
 } from "@/components/support/ticket/timeline/lib";
+import { MediaPreviews, RichText, onlyMedia, previewedFileIds } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
@@ -90,6 +96,14 @@ export interface MessageExtras {
     screen: TicketEvent | null;
     held?: TicketEvent | null;
     approvals: LinkApproval[];
+    resolved?: RuleResolved | null;
+}
+
+export interface RuleResolved {
+    as: string;
+    detail: string | null;
+    ruleId: string | null;
+    ruleName: string | null;
 }
 
 const CHANNEL_META: Record<Channel, string | null> = {
@@ -190,29 +204,35 @@ function Files({
     message,
     onOpenFile,
     viewing = null,
+    shown,
 }: FileProps & {
     ticket: TicketDetail;
     message: StaffMessage;
+    shown?: Set<string>;
 }) {
     const files = message.attachment_ids
         .map((id) => ticket.attachments.find((item) => item.id === id))
         .filter((item) => item !== undefined);
     if (!files.length) return null;
     const requests = ticket.requests ?? [];
+    const titleFor = (id: string) => {
+        const request = requests.find((item) => item.attachment_id === id);
+        return request ? `Fulfils the ${REQUEST_LABELS[request.kind].toLowerCase()} request` : undefined;
+    };
+    const images = files.filter((file) => canPreview(file) && !shown?.has(file.id));
+    const others = files.filter((file) => !images.includes(file));
     return (
         <div className="flex max-w-full flex-col gap-1.5">
-            {files.map((file) => {
-                const request = requests.find((item) => item.attachment_id === file.id);
-                return (
-                    <AttachmentCard
-                        key={file.id}
-                        file={file}
-                        onOpen={onOpenFile}
-                        active={viewing === file.id}
-                        title={request ? `Fulfils the ${REQUEST_LABELS[request.kind].toLowerCase()} request` : undefined}
-                    />
-                );
-            })}
+            {images.length > 0 && (
+                <div className="flex max-w-full flex-wrap gap-1.5">
+                    {images.map((file) => (
+                        <ImagePreview key={file.id} file={file} onOpen={onOpenFile} active={viewing === file.id} title={titleFor(file.id)} />
+                    ))}
+                </div>
+            )}
+            {others.map((file) => (
+                <AttachmentCard key={file.id} file={file} onOpen={onOpenFile} active={viewing === file.id} title={titleFor(file.id)} />
+            ))}
         </div>
     );
 }
@@ -268,12 +288,19 @@ function useOriginal(message: StaffMessage, extras: MessageExtras, ours = false)
 
 type BubbleTone = "contact" | "team" | "agent" | "auto";
 
+function useMentionNames(ticket: TicketDetail): MentionNames {
+    const id = ticket.contact?.discord_user_id ?? null;
+    const name = contactName(ticket);
+    return useMemo(() => ({ users: id ? new Map([[id, name]]) : new Map<string, string>() }), [id, name]);
+}
+
 function Bubble({
     message,
     tone,
     struck = false,
     flagging = false,
     markdown = false,
+    names,
     children,
 }: {
     message: StaffMessage;
@@ -281,6 +308,7 @@ function Bubble({
     struck?: boolean;
     flagging?: boolean;
     markdown?: boolean;
+    names?: MentionNames;
     children?: ReactNode;
 }) {
     if (!message.content && !children) return null;
@@ -300,7 +328,11 @@ function Bubble({
                 (message.flagged || flagging) && "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_55%,transparent)]",
             )}
         >
-            {markdown ? <Markdown source={message.content} className="gap-2 text-sm whitespace-normal" /> : message.content}
+            {markdown ? (
+                <Markdown source={message.content} className="gap-2 text-sm whitespace-normal" />
+            ) : (
+                <RichText content={message.content} names={names} onDark={tone === "team"} />
+            )}
             {children}
         </div>
     );
@@ -326,10 +358,15 @@ function ContactMessage({
 }) {
     const { ticket } = useTicket();
     const name = contactName(ticket);
+    const names = useMentionNames(ticket);
     const request = requestForMessage(ticket, message);
     const spark = request?.kind === "spark_profile" && request.spark_url;
     const channel = !spark && (!previous || previous.channel !== message.channel) ? CHANNEL_META[message.channel] : null;
     const { marker, original } = useOriginal(message, extras);
+    const attached = message.attachment_ids
+        .map((id) => ticket.attachments.find((item) => item.id === id))
+        .filter((item) => item !== undefined);
+    const media = !spark && !message.deleted_at;
     return (
         <Row
             avatar={
@@ -370,10 +407,17 @@ function ContactMessage({
                     href={request.spark_url!}
                 />
             ) : (
-                <Bubble message={message} tone="contact" />
+                !(onlyMedia(message.content) && !message.deleted_at) && <Bubble message={message} tone="contact" names={names} />
             )}
+            {media && <MediaPreviews content={message.content} files={attached} onOpenFile={onOpenFile} />}
             {original}
-            <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
+            <Files
+                ticket={ticket}
+                message={message}
+                onOpenFile={onOpenFile}
+                viewing={viewing}
+                shown={media ? previewedFileIds(message.content, attached) : undefined}
+            />
             {message.awaiting_choice && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">Waiting for the player to pick Same problem or Something new</p>
             )}
@@ -395,6 +439,7 @@ function TeamMessage({
     welcome?: boolean;
 }) {
     const { ticket } = useTicket();
+    const names = useMentionNames(ticket);
     const [editing, setEditing] = useState(false);
     const [flagging, setFlagging] = useState(false);
     const { marker, original } = useOriginal(message, extras, true);
@@ -452,10 +497,12 @@ function TeamMessage({
                     struck={held}
                     flagging={flagging}
                     markdown={welcome}
+                    names={names}
                 />
             )}
             {original}
             <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
+            {extras.resolved && <ResolvedMark resolved={extras.resolved} />}
             {extras.updateFailed && (
                 <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                     <AlertTriangle className="size-3.5" />
@@ -468,6 +515,28 @@ function TeamMessage({
                 </div>
             ))}
         </Row>
+    );
+}
+
+function ResolvedMark({ resolved }: { resolved: RuleResolved }) {
+    return (
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <TkBadge tone="green" square icon={<Check />}>
+                Auto reply · resolved the ticket as {resolvedText(resolved.as, resolved.detail)}
+            </TkBadge>
+            {resolved.ruleName && (
+                <span className="min-w-0 truncate">
+                    Rule:{" "}
+                    {resolved.ruleId ? (
+                        <Link to="/support/rules" search={{ rule: resolved.ruleId } as never} className="text-primary underline-offset-[3px] hover:underline">
+                            {resolved.ruleName}
+                        </Link>
+                    ) : (
+                        resolved.ruleName
+                    )}
+                </span>
+            )}
+        </div>
     );
 }
 

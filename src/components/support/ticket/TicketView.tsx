@@ -18,7 +18,7 @@ import { Composer } from "@/components/support/ticket/Composer";
 import { ResolveDialog } from "@/components/support/ticket/ResolveDialog";
 import { TicketSidebar } from "@/components/support/ticket/Sidebar";
 import { SplitBar } from "@/components/support/ticket/SplitBar";
-import { EscalationBanner, SolvedBanner } from "@/components/support/ticket/TicketBanners";
+import { AgentStatusBanner, EscalationBanner, SolvedBanner } from "@/components/support/ticket/TicketBanners";
 import { Timeline } from "@/components/support/ticket/Timeline";
 import {
     TicketContext,
@@ -230,6 +230,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
                         <div className="relative flex min-h-0 min-w-0 flex-col">
                             <EscalationBanner />
                             <TicketHeader />
+                            <AgentStatusBanner />
                             <SolvedBanner />
                             <TicketCards />
                             <div

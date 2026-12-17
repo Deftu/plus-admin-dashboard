@@ -1067,7 +1067,10 @@ function WhisperDialog({ ticket, onClose }: { ticket: TicketSummary | null; onCl
                     value={content}
                     onChange={(event) => setContent(event.target.value)}
                     onKeyDown={(event) => {
-                        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
+                        if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                        send();
                     }}
                     placeholder="Tell Frost what to do next."
                     className="min-h-24"

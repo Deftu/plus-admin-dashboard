@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { RESOLUTION_HINTS, STAFF_RESOLUTIONS, categoryShort, languageLabel, resolutionLabel } from "@/lib/support/copy";
+import { ticketTitle } from "@/lib/support/discord-text";
 import { duration } from "@/lib/support/format";
 import type { Resolution, TicketDetail, TicketUpdate } from "@/lib/support/types";
 import { DiscordMark, InsetDialog, Spinner, StatusPill } from "@/components/support/shared";
@@ -249,6 +250,10 @@ export function TicketHeader() {
             ? duration(new Date(ticket.first_response_at).getTime() - new Date(ticket.created_at).getTime())
             : null;
     const watching = ticket.watching === true;
+    const contactId = ticket.contact?.discord_user_id ?? null;
+    const heading = ticketTitle(ticket, {
+        users: contactId ? new Map([[contactId, ticket.contact?.display_name ?? ticket.contact_name ?? "player"]]) : undefined,
+    });
     const maintainer = ticket.view === "maintainer";
     const readOnly = isReadOnly(ticket);
 
@@ -379,14 +384,20 @@ export function TicketHeader() {
                 )}
             </TopBarActions>
             <header className="shrink-0 border-b px-3 py-2.5 md:hidden">
-                <h1 className="truncate text-sm leading-5 font-semibold">{ticket.subject || "No subject"}</h1>
+                <h1 className="truncate text-sm leading-5 font-semibold" title={ticket.subject || undefined}>
+                    {heading.text}
+                </h1>
                 <PhoneChips ticket={ticket} onOpen={() => sidebar.setOpen(true)} />
             </header>
             <header className="shrink-0 border-b max-md:hidden">
                 <div className="flex flex-col gap-2 px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                        <h1 className="min-w-0 truncate text-lg leading-[26px] font-semibold tracking-[-0.01em]">
-                            {ticket.subject || "No subject"} <span className="font-medium text-muted-foreground">#{ticket.number}</span>
+                        <h1
+                            className="min-w-0 truncate text-lg leading-[26px] font-semibold tracking-[-0.01em]"
+                            title={ticket.subject || undefined}
+                        >
+                            {heading.text}
+                            {!heading.fallback && <span className="font-medium text-muted-foreground"> #{ticket.number}</span>}
                         </h1>
                         <div className="ml-auto flex shrink-0 items-center gap-1.5">
                             {maintainer ? (
